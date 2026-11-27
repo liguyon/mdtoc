@@ -51,7 +51,6 @@ linters:
     - gocognit
     - cyclop
     - nestif
-    - goconst
     - predeclared
     - nolintlint
 
