@@ -1,9 +1,7 @@
 package parse
 
 import (
-	"bytes"
 	"errors"
-	"strings"
 
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
@@ -34,13 +32,9 @@ func Headings(body []byte, fmLines int) ([]Heading, error) {
 		}
 
 		line := lines.lineOf(segments[0].Start)
-		title := "(untitled)"
+		title := untitled
 		if _, empty := emptyLines[line]; !empty {
-			parts := make([]string, 0, len(segments))
-			for _, segment := range segments {
-				parts = append(parts, string(bytes.TrimSpace(segment.Bytes(src))))
-			}
-			title = strings.Join(parts, " ")
+			title = headingTitle(heading, src)
 		}
 		headings = append(headings, Heading{
 			Text:  title,
