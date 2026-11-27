@@ -64,6 +64,11 @@ func TestHeadingsAfterFrontmatter(t *testing.T) {
 			want:  []parse.Heading{{Level: 2, Text: "Visible", Start: 5}},
 		},
 		{
+			name:  "empty heading after front matter",
+			input: "---\n# Ignored\n...\n\n##\n",
+			want:  []parse.Heading{{Level: 2, Text: "(untitled)", Start: 5}},
+		},
+		{
 			name:  "front matter only",
 			input: "---\n# Ignored\n...\n",
 		},
@@ -78,15 +83,63 @@ func TestHeadingsAfterFrontmatter(t *testing.T) {
 	}
 }
 
-func TestHeadingsWithoutSourcePosition(t *testing.T) {
+func TestEmptyATXHeadings(t *testing.T) {
 	t.Parallel()
 
-	got, err := parse.Headings([]byte("# Kept\n##\n"), 0)
-	if err == nil {
-		t.Error("Headings returned no error for a top-level heading without a source position")
+	tests := []struct {
+		name string
+		body string
+		want []parse.Heading
+	}{
+		{
+			name: "consecutive empty headings with closing hashes and whitespace",
+			body: "#\n## ##\n   ###  \n####\t\n",
+			want: []parse.Heading{
+				{Level: 1, Text: "(untitled)", Start: 1},
+				{Level: 2, Text: "(untitled)", Start: 2},
+				{Level: 3, Text: "(untitled)", Start: 3},
+				{Level: 4, Text: "(untitled)", Start: 4},
+			},
+		},
+		{
+			name: "empty final heading without newline",
+			body: "# Kept\n######",
+			want: []parse.Heading{
+				{Level: 1, Text: "Kept", Start: 1},
+				{Level: 6, Text: "(untitled)", Start: 2},
+			},
+		},
+		{
+			name: "skip candidates inside a fence and a list",
+			body: "~~~\n#\n~~~\n\n- Item\n  #\n\n## Visible\n",
+			want: []parse.Heading{
+				{Level: 2, Text: "Visible", Start: 8},
+			},
+		},
+		{
+			name: "keep a real x title and a later Setext heading",
+			body: "#\n## x\n\nCafé\nSecond line\n===\n",
+			want: []parse.Heading{
+				{Level: 1, Text: "(untitled)", Start: 1},
+				{Level: 2, Text: "x", Start: 2},
+				{Level: 1, Text: "Café Second line", Start: 4},
+			},
+		},
+		{
+			// Architecture §8 (L1) documents the placeholder's effect on this link definition.
+			name: "bare hash destination of a link definition",
+			body: "[label]:\n#\n",
+			want: []parse.Heading{
+				{Level: 1, Text: "(untitled)", Start: 2},
+			},
+		},
 	}
-	if len(got) != 0 {
-		t.Errorf("Headings returned partial results: %+v", got)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assertHeadings(t, []byte(tt.body), 0, tt.want)
+		})
 	}
 }
 

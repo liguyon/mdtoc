@@ -19,8 +19,9 @@ type Heading struct {
 // Headings extracts document-level headings in source order from an LF-normalized
 // body. fmLines is the number of front matter lines removed from the original input.
 func Headings(body []byte, fmLines int) ([]Heading, error) {
-	doc := parser.New().Parse(body)
-	lines := indexLines(body)
+	src, emptyLines := prepareEmptyATX(body)
+	doc := parser.New().Parse(src)
+	lines := indexLines(src)
 	var headings []Heading
 	for node := doc.FirstChild(); node != nil; node = node.NextSibling() {
 		heading, ok := node.(*ast.Heading)
@@ -32,14 +33,19 @@ func Headings(body []byte, fmLines int) ([]Heading, error) {
 			return nil, errors.New("top-level heading has no source position")
 		}
 
-		parts := make([]string, 0, len(segments))
-		for _, segment := range segments {
-			parts = append(parts, string(bytes.TrimSpace(segment.Bytes(body))))
+		line := lines.lineOf(segments[0].Start)
+		title := "(untitled)"
+		if _, empty := emptyLines[line]; !empty {
+			parts := make([]string, 0, len(segments))
+			for _, segment := range segments {
+				parts = append(parts, string(bytes.TrimSpace(segment.Bytes(src))))
+			}
+			title = strings.Join(parts, " ")
 		}
 		headings = append(headings, Heading{
-			Text:  strings.Join(parts, " "),
+			Text:  title,
 			Level: heading.Level,
-			Start: lines.lineOf(segments[0].Start) + fmLines,
+			Start: line + fmLines,
 		})
 	}
 	return headings, nil
