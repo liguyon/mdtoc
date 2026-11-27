@@ -3,10 +3,12 @@ package cli_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/iotest"
 
@@ -65,25 +67,28 @@ func TestRunUsageErrors(t *testing.T) {
 
 	for _, tt := range []struct {
 		name       string
+		reason     string
 		args       []string
 		stdinIsTTY bool
 	}{
-		{name: "missing file on terminal", stdinIsTTY: true},
-		{name: "multiple paths", args: []string{"first.md", "second.md"}},
-		{name: "zero depth", args: []string{"-L", "0"}},
-		{name: "negative depth", args: []string{"--depth=-1"}},
-		{name: "noninteger depth", args: []string{"--depth=two"}},
-		{name: "missing depth value", args: []string{"-L"}},
-		{name: "unknown flag", args: []string{"--unknown"}},
+		{name: "missing file on terminal", stdinIsTTY: true, reason: "missing FILE"},
+		{name: "multiple paths", args: []string{"first.md", "second.md"}, reason: "expected at most one FILE"},
+		{name: "zero depth", args: []string{"-L", "0"}, reason: "depth must be at least 1"},
+		{name: "negative depth", args: []string{"--depth=-1"}, reason: "depth must be at least 1"},
+		{
+			name:   "noninteger depth",
+			args:   []string{"--depth=two"},
+			reason: `invalid argument "two" for "-L, --depth" flag: must be an integer`,
+		},
+		{name: "missing depth value", args: []string{"-L"}, reason: "flag needs an argument: 'L' in -L"},
+		{name: "unknown flag", args: []string{"--unknown"}, reason: "unknown flag: --unknown"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got := runCLI(tt.args, unreadableInput{t}, nil, tt.stdinIsTTY)
-			if got.code != 2 || got.stdout != "" || !strings.HasPrefix(got.stderr, "mdtoc:") {
-				t.Fatalf("Run = %+v, want status 2, empty stdout, and an mdtoc diagnostic", got)
-			}
-			if tt.stdinIsTTY && !strings.Contains(got.stderr, "missing FILE") {
-				t.Errorf("stderr = %q, want a missing FILE diagnostic", got.stderr)
+			want := cliResult{code: 2, stderr: "mdtoc: " + tt.reason + "\nTry 'mdtoc --help'.\n"}
+			if got != want {
+				t.Errorf("Run = %+v, want %+v", got, want)
 			}
 		})
 	}
@@ -96,28 +101,111 @@ func TestRunPipelineFailures(t *testing.T) {
 		t.Parallel()
 		path := filepath.Join(t.TempDir(), "missing.md")
 		got := runCLI([]string{path}, unreadableInput{t}, nil, false)
-		if got.code != 1 || got.stdout != "" {
-			t.Errorf("Run = %+v, want status 1 and empty stdout", got)
+		want := cliResult{code: 1, stderr: fmt.Sprintf("mdtoc: %s: %v\n", path, syscall.ENOENT)}
+		if got != want {
+			t.Errorf("Run = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("read directory", func(t *testing.T) {
+		t.Parallel()
+		path := t.TempDir()
+		got := runCLI([]string{path}, unreadableInput{t}, nil, false)
+		want := cliResult{code: 1, stderr: fmt.Sprintf("mdtoc: %s: %v\n", path, syscall.EISDIR)}
+		if got != want {
+			t.Errorf("Run = %+v, want %+v", got, want)
 		}
 	})
 
 	t.Run("read stdin", func(t *testing.T) {
 		t.Parallel()
 		got := runCLI(nil, iotest.ErrReader(errors.New("read failed")), nil, false)
-		if got.code != 1 || got.stdout != "" {
-			t.Errorf("Run = %+v, want status 1 and empty stdout", got)
+		want := cliResult{code: 1, stderr: "mdtoc: <stdin>: read failed\n"}
+		if got != want {
+			t.Errorf("Run = %+v, want %+v", got, want)
 		}
 	})
 
-	t.Run("write stdout", func(t *testing.T) {
+	t.Run("read stdin with broken pipe", func(t *testing.T) {
 		t.Parallel()
-		code := cli.Run(nil, strings.NewReader(headingInput), failingOutput{}, io.Discard, func(string) string {
-			return ""
-		}, false)
-		if code != 1 {
-			t.Errorf("Run status = %d, want 1", code)
+		err := fmt.Errorf("read failed: %w", syscall.EPIPE)
+		got := runCLI(nil, iotest.ErrReader(err), nil, false)
+		want := cliResult{code: 1, stderr: fmt.Sprintf("mdtoc: <stdin>: %v\n", err)}
+		if got != want {
+			t.Errorf("Run = %+v, want %+v", got, want)
 		}
 	})
+}
+
+func TestRunInvalidUTF8Warning(t *testing.T) {
+	t.Parallel()
+
+	const input = "# bad\xff\n"
+	for _, name := range []string{"stdin", "file"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			label := "<stdin>"
+			var args []string
+			var stdin io.Reader = strings.NewReader(input)
+			if name == "file" {
+				label = filepath.Join(t.TempDir(), "invalid.md")
+				if err := os.WriteFile(label, []byte(input), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				args = []string{label}
+				stdin = unreadableInput{t}
+			}
+			got := runCLI(args, stdin, nil, false)
+			want := cliResult{
+				stdout: label + "\n`-- bad�      1-1\n",
+				stderr: "mdtoc: " + label + ": warning: invalid UTF-8 replaced\n",
+			}
+			if got != want {
+				t.Errorf("Run = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestRunStdoutWriteFailures(t *testing.T) {
+	t.Parallel()
+
+	for _, output := range []struct {
+		name string
+		args []string
+	}{
+		{name: "tree"},
+		{name: "help", args: []string{"--help"}},
+		{name: "version", args: []string{"--version"}},
+	} {
+		t.Run(output.name, func(t *testing.T) {
+			t.Parallel()
+			for _, failure := range []struct {
+				name string
+				err  error
+				want cliResult
+			}{
+				{name: "broken pipe", err: syscall.EPIPE},
+				{name: "wrapped broken pipe", err: fmt.Errorf("write failed: %w", syscall.EPIPE)},
+				{
+					name: "ordinary error",
+					err:  errors.New("write failed"),
+					want: cliResult{code: 1, stderr: "mdtoc: <stdout>: write failed\n"},
+				},
+			} {
+				t.Run(failure.name, func(t *testing.T) {
+					t.Parallel()
+					var stderr bytes.Buffer
+					code := cli.Run(output.args, strings.NewReader(headingInput), failingOutput{failure.err}, &stderr,
+						func(string) string { return "" }, false)
+					got := cliResult{code: code, stderr: stderr.String()}
+					if got != failure.want {
+						t.Errorf("Run = %+v, want %+v", got, failure.want)
+					}
+				})
+			}
+		})
+	}
 }
 
 func TestRunPipelineAndDepth(t *testing.T) {
@@ -249,8 +337,8 @@ func (r unreadableInput) Read([]byte) (int, error) {
 	return 0, io.EOF
 }
 
-type failingOutput struct{}
+type failingOutput struct{ err error }
 
-func (failingOutput) Write([]byte) (int, error) {
-	return 0, errors.New("write failed")
+func (w failingOutput) Write([]byte) (int, error) {
+	return 0, w.err
 }

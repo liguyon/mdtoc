@@ -36,6 +36,16 @@ func Run(
 	args []string, stdin io.Reader, stdout, stderr io.Writer,
 	getenv func(string) string, stdinIsTTY bool,
 ) int {
+	if err := run(args, stdin, stdout, stderr, getenv, stdinIsTTY); err != nil {
+		return reportFailure(stderr, err)
+	}
+	return 0
+}
+
+func run(
+	args []string, stdin io.Reader, stdout, stderr io.Writer,
+	getenv func(string) string, stdinIsTTY bool,
+) error {
 	flags := pflag.NewFlagSet("mdtoc", pflag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.Usage = func() { fmt.Fprint(flags.Output(), usage) }
@@ -44,15 +54,15 @@ func Run(
 	showVersion := flags.BoolP("version", "V", false, "show the version")
 
 	if err := flags.Parse(args); errors.Is(err, pflag.ErrHelp) {
-		return writeOutput(stdout, stderr, usage)
+		return writeOutput(stdout, usage)
 	} else if err != nil {
-		return usageError(stderr, err.Error())
+		return usageError(err.Error())
 	}
 	if flags.Changed("depth") && *depth < 1 {
-		return usageError(stderr, "depth must be at least 1")
+		return usageError("depth must be at least 1")
 	}
 	if *showVersion {
-		return writeOutput(stdout, stderr, "mdtoc "+buildVersion()+"\n")
+		return writeOutput(stdout, "mdtoc "+buildVersion()+"\n")
 	}
 
 	name := "<stdin>"
@@ -60,41 +70,41 @@ func Run(
 	switch flags.NArg() {
 	case 0:
 		if stdinIsTTY {
-			return usageError(stderr, "missing FILE")
+			return usageError("missing FILE")
 		}
 	case 1:
 		if path := flags.Arg(0); path != "-" {
 			name = path
 			file, err := os.Open(path) // #nosec G304 - The positional argument is the requested input path.
 			if err != nil {
-				return reportFailure(stderr, err)
+				return namedError(name, err)
 			}
 			defer file.Close()
 			input = file
 		}
 	default:
-		return usageError(stderr, "expected at most one FILE")
+		return usageError("expected at most one FILE")
 	}
 
 	options := render.Options{MaxLevel: *depth, ASCII: *ascii || !utf8Locale(getenv)}
-	if err := runPipeline(name, input, stdout, options); err != nil {
-		return reportFailure(stderr, err)
-	}
-	return 0
+	return runPipeline(name, input, stdout, stderr, options)
 }
 
-func runPipeline(name string, input io.Reader, stdout io.Writer, options render.Options) error {
+func runPipeline(name string, input io.Reader, stdout, stderr io.Writer, options render.Options) error {
 	doc, err := source.Read(name, input)
 	if err != nil {
-		return err
+		return namedError(name, err)
+	}
+	for _, warning := range doc.Warnings {
+		fmt.Fprintf(stderr, "mdtoc: %s: warning: %s\n", doc.Name, warning)
 	}
 	body, frontmatterLines := parse.SplitFrontmatter(doc.Text)
 	headings, err := parse.Headings(body, frontmatterLines)
 	if err != nil {
-		return err
+		return fmt.Errorf("%s: internal error: %w", doc.Name, err)
 	}
 	options.Root = displayName(doc.Name)
-	return render.Render(stdout, outline.Build(headings, doc.Lines), options)
+	return stdoutError(render.Render(stdout, outline.Build(headings, doc.Lines), options))
 }
 
 func utf8Locale(getenv func(string) string) bool {
@@ -126,19 +136,7 @@ func buildVersion() string {
 	return "(devel)"
 }
 
-func writeOutput(stdout, stderr io.Writer, output string) int {
-	if _, err := io.WriteString(stdout, output); err != nil {
-		return reportFailure(stderr, err)
-	}
-	return 0
-}
-
-func usageError(stderr io.Writer, message string) int {
-	fmt.Fprintf(stderr, "mdtoc: %s\n", message)
-	return 2
-}
-
-func reportFailure(stderr io.Writer, err error) int {
-	fmt.Fprintf(stderr, "mdtoc: %v\n", err)
-	return 1
+func writeOutput(stdout io.Writer, output string) error {
+	_, err := io.WriteString(stdout, output)
+	return stdoutError(err)
 }
