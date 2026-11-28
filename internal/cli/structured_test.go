@@ -144,6 +144,14 @@ func TestStructuredFormatSelection(t *testing.T) {
 		}
 		assertSuccess(t, runCLI([]string{"--format=json", "--version"}, unreadableInput{t}, nil, true), "mdtoc (devel)\n")
 	})
+
+	t.Run("dot leaders", func(t *testing.T) {
+		t.Parallel()
+		plain := runCLI([]string{"--format=json"}, strings.NewReader(headingInput), nil, false)
+		decodeStructured(t, plain, "")
+		withDots := runCLI([]string{"--format=json", "--dots"}, strings.NewReader(headingInput), nil, false)
+		assertSuccess(t, withDots, plain.stdout)
+	})
 }
 
 func TestStructuredFailures(t *testing.T) {

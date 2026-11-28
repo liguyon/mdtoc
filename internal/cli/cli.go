@@ -18,12 +18,13 @@ import (
 	"github.com/liguyon/mdtoc/internal/source"
 )
 
-const usage = `Usage: mdtoc [-L N] [--ascii] [--format=tree|json] [FILE | -]
+const usage = `Usage: mdtoc [-L N] [--ascii] [--dots] [--format=tree|json] [FILE | -]
 
 Read FILE, or read stdin with - or when FILE is omitted and stdin is piped.
 
   -L, --depth N           Show headings through level N
       --ascii             Use ASCII tree connectors
+      --dots              Use dot leaders before line ranges in tree output
       --format=tree|json  Select output format (default tree)
   -h, --help              Show this help
   -V, --version           Show the version
@@ -52,6 +53,7 @@ func run(
 	flags.Usage = func() { fmt.Fprint(flags.Output(), usage) }
 	depth := flags.IntP("depth", "L", 0, "show headings through level N")
 	ascii := flags.Bool("ascii", false, "use ASCII tree connectors")
+	dots := flags.Bool("dots", false, "use dot leaders before line ranges in tree output")
 	format := flags.String("format", "tree", "select output format (tree or json)")
 	showVersion := flags.BoolP("version", "V", false, "show the version")
 
@@ -88,7 +90,11 @@ func run(
 		return usageError("expected at most one FILE")
 	}
 
-	options := render.Options{MaxLevel: *depth, ASCII: *format == "tree" && (*ascii || !utf8Locale(getenv))}
+	options := render.Options{
+		MaxLevel: *depth,
+		ASCII:    *format == "tree" && (*ascii || !utf8Locale(getenv)),
+		Dots:     *dots,
+	}
 	return runPipeline(filePath, input, stdout, stderr, *format, options)
 }
 

@@ -291,7 +291,7 @@ func TestRunHelpAndVersion(t *testing.T) {
 			if got.code != 0 || got.stderr != "" {
 				t.Fatalf("Run = %+v, want status 0 and empty stderr", got)
 			}
-			for _, want := range []string{"mdtoc", "FILE", "--depth", "--ascii", "--help", "--version"} {
+			for _, want := range []string{"mdtoc", "FILE", "--depth", "--ascii", "--dots", "--help", "--version"} {
 				if !strings.Contains(got.stdout, want) {
 					t.Errorf("help output %q omits %q", got.stdout, want)
 				}

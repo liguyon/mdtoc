@@ -38,5 +38,6 @@ Pass `-` or omit the filename to read piped input.
 
 - `-L N`, `--depth N` shows headings through Markdown level N and preserves their ranges.
 - `--ascii` uses ASCII tree connectors.
+- `--dots` uses dot leaders before line ranges in tree output. JSON output ignores this flag.
 - `--format=json` emits JSON. `--format=tree` is the default.
 - `--help` lists all options.

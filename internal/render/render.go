@@ -17,11 +17,12 @@ const (
 	rangeGap    = 6
 )
 
-// Options controls the root label, heading level limit, and tree connectors.
+// Options controls the root label, heading level limit, connectors, and dot leaders.
 type Options struct {
 	Root     string
 	MaxLevel int // Zero shows all heading levels.
 	ASCII    bool
+	Dots     bool
 }
 
 type connectors struct {
@@ -58,9 +59,14 @@ func Render(w io.Writer, o outline.Outline, opt Options) error {
 		return err
 	}
 	for _, row := range tree.rows {
-		padding := tree.maxLabel - row.labelWidth + rangeGap + tree.maxRange - len(row.lineRange)
-		if _, err := out.WriteString(
-			row.label + strings.Repeat(" ", padding) + row.lineRange + "\n"); err != nil {
+		gap := tree.maxLabel - row.labelWidth + rangeGap + tree.maxRange - len(row.lineRange)
+		var padding string
+		if opt.Dots {
+			padding = " " + strings.Repeat(".", gap-2) + " "
+		} else {
+			padding = strings.Repeat(" ", gap)
+		}
+		if _, err := out.WriteString(row.label + padding + row.lineRange + "\n"); err != nil {
 			return err
 		}
 	}

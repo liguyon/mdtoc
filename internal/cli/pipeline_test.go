@@ -39,6 +39,50 @@ func TestPipelineGuideGoldens(t *testing.T) {
 	}
 }
 
+func TestPipelineDotLeaders(t *testing.T) {
+	t.Parallel()
+
+	input := "# 漢字\n## Long\n" + strings.Repeat("\n", 7) + "# A\n"
+	env := map[string]string{"LC_ALL": "C.UTF-8"}
+	const root = "<stdin>\n"
+	for _, tt := range []struct {
+		name string
+		want string
+		args []string
+	}{
+		{
+			name: "utf8",
+			args: []string{"--dots"},
+			want: root + "├── 漢字 .......... 1-9\n" +
+				"│   └── Long ...... 2-9\n" +
+				"└── A ........... 10-10\n",
+		},
+		{
+			name: "ascii",
+			args: []string{"--dots", "--ascii"},
+			want: root + "|-- 漢字 .......... 1-9\n" +
+				"|   `-- Long ...... 2-9\n" +
+				"`-- A ........... 10-10\n",
+		},
+		{
+			name: "depth limit",
+			args: []string{"--dots", "--depth=1"},
+			want: root + "├── 漢字 ...... 1-9\n" +
+				"└── A ....... 10-10\n",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assertSuccess(t, runCLI(tt.args, strings.NewReader(input), env, false), tt.want)
+		})
+	}
+
+	t.Run("no headings", func(t *testing.T) {
+		t.Parallel()
+		assertSuccess(t, runCLI([]string{"--dots"}, strings.NewReader("Body text.\n"), env, false), root)
+	})
+}
+
 func TestPipelineProperties(t *testing.T) {
 	t.Parallel()
 
