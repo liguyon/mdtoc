@@ -15,15 +15,12 @@ import (
 func TestRead(t *testing.T) {
 	t.Parallel()
 
-	const (
-		invalidUTF8Warning = "invalid UTF-8 replaced"
-		twoLFLines         = "a\nb\n"
-	)
+	const twoLFLines = "a\nb\n"
 	tests := []struct {
 		name         string
 		input        string
 		wantText     string
-		wantWarnings []string
+		wantWarnings []source.Warning
 		wantLines    int
 	}{
 		{name: "empty"},
@@ -33,7 +30,7 @@ func TestRead(t *testing.T) {
 		{name: "valid multibyte text", input: "café �", wantText: "café �", wantLines: 1},
 		{
 			name: "invalid UTF-8 runs", input: "a\xff\xfeb\xff\r\nc", wantText: "a\uFFFDb\uFFFD\nc", wantLines: 2,
-			wantWarnings: []string{invalidUTF8Warning},
+			wantWarnings: []source.Warning{{Code: "invalid_utf8_replaced", Message: "invalid UTF-8 replaced"}},
 		},
 		{name: "LF", input: twoLFLines, wantText: twoLFLines, wantLines: 2},
 		{name: "CRLF", input: "a\r\nb\r\n", wantText: twoLFLines, wantLines: 2},
@@ -63,7 +60,7 @@ func TestRead(t *testing.T) {
 				t.Errorf("Lines = %d, want %d", doc.Lines, tt.wantLines)
 			}
 			if !slices.Equal(doc.Warnings, tt.wantWarnings) {
-				t.Errorf("Warnings = %q, want %q", doc.Warnings, tt.wantWarnings)
+				t.Errorf("Warnings = %+v, want %+v", doc.Warnings, tt.wantWarnings)
 			}
 		})
 	}

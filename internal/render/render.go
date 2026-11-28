@@ -1,4 +1,4 @@
-// Package render writes the visible heading tree and its section ranges.
+// Package render writes Markdown outlines as trees or JSON.
 package render
 
 import (

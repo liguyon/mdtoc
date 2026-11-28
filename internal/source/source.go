@@ -9,10 +9,16 @@ import (
 
 // Doc holds Markdown input and its source metadata.
 type Doc struct {
-	Name     string   // Input name as supplied by the caller.
-	Text     []byte   // Valid UTF-8 with LF line endings and the leading BOM removed.
-	Warnings []string // Diagnostics from normalization.
-	Lines    int      // Line count, excluding the empty segment after a final newline.
+	Name     string    // Input name as supplied by the caller.
+	Text     []byte    // Valid UTF-8 with LF line endings and the leading BOM removed.
+	Warnings []Warning // Diagnostics from normalization.
+	Lines    int       // Line count, excluding the empty segment after a final newline.
+}
+
+// Warning carries a stable code and the message shown to the user.
+type Warning struct {
+	Code    string
+	Message string
 }
 
 // Read consumes r and normalizes its contents into a Doc.
@@ -27,7 +33,7 @@ func Read(name string, r io.Reader) (Doc, error) {
 	text = bytes.TrimPrefix(text, []byte("\uFEFF"))
 	if !utf8.Valid(text) {
 		text = bytes.ToValidUTF8(text, []byte("\uFFFD"))
-		doc.Warnings = []string{"invalid UTF-8 replaced"}
+		doc.Warnings = []Warning{{Code: "invalid_utf8_replaced", Message: "invalid UTF-8 replaced"}}
 	}
 	if bytes.IndexByte(text, '\r') >= 0 {
 		text = bytes.ReplaceAll(text, []byte("\r\n"), []byte("\n"))

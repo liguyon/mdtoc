@@ -18,11 +18,24 @@ func TestClosedStdoutPipe(t *testing.T) {
 
 	binary := filepath.Join(t.TempDir(), "mdtoc")
 	buildCtx, cancelBuild := context.WithTimeout(t.Context(), time.Minute)
-	defer cancelBuild()
+	t.Cleanup(cancelBuild)
 	build := exec.CommandContext(buildCtx, "go", "build", "-o", binary, ".") // #nosec G204 -- Output is a test-owned path.
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build mdtoc: %v\n%s", err, output)
 	}
+
+	t.Run("tree", func(t *testing.T) {
+		t.Parallel()
+		assertClosedStdout(t, binary, "-")
+	})
+	t.Run("json", func(t *testing.T) {
+		t.Parallel()
+		assertClosedStdout(t, binary, "--format=json", "-")
+	})
+}
+
+func assertClosedStdout(t *testing.T, binary string, args ...string) {
+	t.Helper()
 
 	reader, writer, err := os.Pipe()
 	if err != nil {
@@ -35,7 +48,7 @@ func TestClosedStdoutPipe(t *testing.T) {
 
 	runCtx, cancelRun := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancelRun()
-	cmd := exec.CommandContext(runCtx, binary, "-") // #nosec G204 -- Executes the binary built by this test.
+	cmd := exec.CommandContext(runCtx, binary, args...) // #nosec G204 -- Executes the binary built by this test.
 	var stderr bytes.Buffer
 	cmd.Stdin = strings.NewReader("# Heading\n")
 	cmd.Stdout = writer
