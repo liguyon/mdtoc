@@ -24,15 +24,7 @@ includes its subsections. Front matter counts toward line numbers.
 For programs and agents, `--format=json` returns the outline as structured
 heading and range data.
 
-## Install
-
-Install from this checkout with Go 1.27.4 or later.
-
-```sh
-go install ./cmd/mdtoc
-```
-
-## Options
+## Usage
 
 Pass `-` or omit the filename to read piped input.
 
