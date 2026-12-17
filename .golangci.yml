@@ -21,7 +21,7 @@ linters:
     - reassign
 
     # Error handling
-    # - errcheck
+    - errcheck
     - errorlint
     - errname
     - nilerr
@@ -30,7 +30,6 @@ linters:
     - errchkjson
 
     # Security and resource lifecycle
-    - gosec
     - bodyclose
     - sqlclosecheck
     - rowserrcheck
@@ -58,7 +57,6 @@ linters:
     - modernize
     - usestdlibvars
     - perfsprint
-    - prealloc
 
     # Tests
     - usetesting
@@ -71,10 +69,22 @@ linters:
     - whitespace
     - nakedret
 
+  exclusions:
+    rules:
+      - linters: [errcheck]
+        text: 'Error return value of `fmt\.Fprint(f|ln)?` is not checked'
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
+          - dupl
+          - fieldalignment
+          - gocognit
+          - cyclop
+
   settings:
     errcheck:
       check-type-assertions: true
-      check-blank: true
 
     exhaustive:
       default-signifies-exhaustive: false

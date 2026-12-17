@@ -1,25 +1,33 @@
 SRC := ./cmd/mdtoc
 OUT := ./bin/mdtoc
 
+.PHONY: build fmt check clean
+
 build:
 	go build -o ${OUT} ${SRC}
 
 fmt:
 	goimports -w .
 
-# vet included in .golangci.yml
-lint:
-	golangci-lint fmt --diff
-	golangci-lint run
+check:
+	@if command -v gocheck >/dev/null 2>&1; then \
+		gocheck; \
+	else \
+		go mod tidy && \
+		golangci-lint fmt && \
+		golangci-lint run --fix=false && \
+		go test ./...; \
+	fi
 
-test:
-	go test -race ./...
-
-check: lint test
+ci:
+	@if command -v gocheck >/dev/null 2>&1; then \
+		gocheck -mode=ci; \
+	else \
+		go mod tidy -diff && \
+		golangci-lint fmt --diff && \
+		golangci-lint run --fix=false && \
+		go test -race -shuffle=on ./...; \
+	fi
 
 clean:
 	rm -f ${OUT}
-
-re: clean build
-
-.PHONY: build fmt lint test check clean re
