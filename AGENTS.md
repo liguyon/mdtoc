@@ -21,10 +21,4 @@ read bytes -> split frontmatter -> parse blocks -> build outline -> render -> st
 
 ## Verification
 
-- Start with `internal/cli/pipeline_test.go` for tree output, `internal/cli/structured_test.go` for JSON, and `internal/cli/testdata/` for shared fixtures and golden files.
-- Run `make test` for race-enabled tests or `make check` for lint and tests.
-
-## Guidelines
-
-- Read `docs/develop/plan.md` at the start of a planning session.
-- Read `docs/develop/implement.md` at the start of an implementation session.
+- Run `make check` before finishing if any go code was written.

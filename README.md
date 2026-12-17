@@ -4,18 +4,17 @@
 to it in an editor or extract its line range in a pipeline.
 
 ```console
-$ mdtoc internal/cli/testdata/guide.md
-internal/cli/testdata/guide.md
-├── Guide                 4-18
-│   ├── Deep start        8-12
-│   ├── Install          13-14
-│   └── Alt Heading      15-18
-└── Usage                19-20
-$ sed -n '15,18p' internal/cli/testdata/guide.md
-Alt Heading
------------
+$ mdtoc story.md
+story.md
+└── The Moonlight Bakery Heist       1-17
+    ├── The Plan                     5-14
+    │   ├── Find a way in            7-10
+    │   └── Avoid the baker         11-14
+    └── The Twist                   15-17
+$ sed -n '15,17p' story.md
+## The Twist
 
-text
+The baker has been waiting with two mugs of cocoa.
 ```
 
 Line ranges are 1-based and inclusive. A section starts at its heading and
@@ -23,6 +22,14 @@ includes its subsections. Front matter counts toward line numbers.
 
 For programs and agents, `--format=json` returns the outline as structured
 heading and range data.
+
+## Install
+
+Requires go1.27.
+
+```bash
+git clone https://github.com/liguyon/mdtoc.git && cd mdtoc && go install ./cmd/mdtoc
+```
 
 ## Usage
 
